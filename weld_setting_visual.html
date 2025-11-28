@@ -1,0 +1,1189 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>3D Welding Physics Simulator</title>
+    <style>
+        body { margin: 0; overflow: hidden; font-family: 'Segoe UI', sans-serif; background-color: #1a1a1a; }
+        #canvas-container { width: 100vw; height: 100vh; display: block; }
+        
+        /* Dashboard Overlay */
+        #ui-panel {
+            position: absolute;
+            top: 20px;
+            left: 20px;
+            width: 360px;
+            background: rgba(30, 30, 30, 0.95);
+            color: #eee;
+            padding: 20px;
+            border-radius: 8px;
+            box-shadow: 0 4px 15px rgba(0,0,0,0.5);
+            border-left: 4px solid #00d2ff;
+            backdrop-filter: blur(5px);
+            max-height: 90vh;
+            overflow-y: auto;
+            z-index: 10;
+        }
+
+        /* PiP Window (Top Right) - Expanded for Waveform */
+        #pip-container {
+            position: absolute;
+            top: 20px;
+            right: 20px;
+            width: 280px;
+            background: rgba(20, 20, 20, 0.95);
+            border: 1px solid #444;
+            border-radius: 8px;
+            box-shadow: 0 4px 20px rgba(0,0,0,0.6);
+            z-index: 10;
+            overflow: hidden;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .pip-section-header {
+            background: #333;
+            padding: 6px 12px;
+            font-size: 11px;
+            font-weight: bold;
+            color: #aaa;
+            border-bottom: 1px solid #444;
+            border-top: 1px solid #444;
+            text-transform: uppercase;
+        }
+        .pip-section-header:first-child { border-top: none; }
+
+        canvas { background: #1a1a1a; display: block; }
+
+        h1 { margin: 0 0 15px 0; font-size: 18px; color: #fff; text-transform: uppercase; letter-spacing: 1px; }
+        
+        .control-group { margin-bottom: 15px; position: relative; }
+        
+        /* Sliders */
+        .slider-row { display: flex; align-items: center; margin-bottom: 4px; }
+        .slider-label { flex: 1; font-size: 11px; color: #ccc; }
+        .slider-val { width: 40px; text-align: right; font-size: 11px; color: #00d2ff; font-family: monospace; }
+        input[type=range] { flex: 2; margin: 0 8px; accent-color: #00d2ff; cursor: pointer; }
+
+        /* Mode Toggle */
+        .mode-toggle {
+            display: flex;
+            background: #222;
+            border-radius: 4px;
+            padding: 2px;
+            margin-bottom: 15px;
+            border: 1px solid #444;
+        }
+        .mode-btn {
+            flex: 1;
+            padding: 6px;
+            text-align: center;
+            font-size: 11px;
+            cursor: pointer;
+            border-radius: 3px;
+            color: #888;
+            font-weight: 600;
+        }
+        .mode-btn.active { background: #00d2ff; color: #000; }
+
+        /* Help Icons */
+        .label { 
+            font-size: 11px; color: #aaa; margin-bottom: 5px; display: flex; align-items: center; font-weight: 600; text-transform: uppercase; 
+        }
+        
+        .help-icon {
+            display: inline-flex;
+            align-items: center;
+            justify-content: center;
+            width: 14px;
+            height: 14px;
+            background: #444;
+            color: #00d2ff;
+            border-radius: 50%;
+            font-size: 10px;
+            margin-left: 6px;
+            cursor: pointer;
+            border: 1px solid #555;
+            transition: all 0.2s;
+        }
+        .help-icon:hover { background: #00d2ff; color: #000; border-color: #00d2ff; }
+
+        /* Popup Tooltip */
+        #help-popup {
+            position: absolute;
+            display: none;
+            width: 280px;
+            background: rgba(20, 20, 25, 0.98);
+            border: 1px solid #00d2ff;
+            border-radius: 6px;
+            padding: 12px;
+            color: #ddd;
+            font-size: 12px;
+            line-height: 1.4;
+            box-shadow: 0 10px 30px rgba(0,0,0,0.8);
+            z-index: 100;
+        }
+        #help-popup strong { color: #fff; display: block; margin-bottom: 4px; font-size: 13px; }
+        #help-popup em { color: #00d2ff; font-style: normal; font-weight: bold; }
+        .close-help { position: absolute; top: 5px; right: 8px; cursor: pointer; color: #777; font-weight: bold; }
+        .close-help:hover { color: #fff; }
+
+        /* Button Grids */
+        .btn-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; }
+        .btn-grid-5 { display: grid; grid-template-columns: repeat(5, 1fr); gap: 4px; }
+        .btn-grid-2 { display: grid; grid-template-columns: 1fr 1fr; gap: 4px; }
+
+        button {
+            background: #333;
+            border: 1px solid #555;
+            color: #ccc;
+            padding: 8px 2px;
+            font-size: 11px;
+            cursor: pointer;
+            transition: all 0.2s;
+            border-radius: 3px;
+        }
+
+        button:hover { background: #444; }
+        button.active { background: #00d2ff; color: #000; font-weight: bold; border-color: #00d2ff; }
+        button.danger.active { background: #ff4444; color: white; border-color: #ff0000; }
+
+        /* Stats Display */
+        .stats-box {
+            background: rgba(0,0,0,0.4);
+            padding: 12px;
+            border-radius: 4px;
+            margin-top: 15px;
+            border: 1px solid #444;
+        }
+        .stat-row { display: flex; justify-content: space-between; margin-bottom: 6px; font-size: 13px; }
+        .stat-val { font-family: monospace; font-weight: bold; color: #fff; }
+        
+        .indicator {
+            height: 6px;
+            width: 100%;
+            background: #222;
+            margin-top: 5px;
+            border-radius: 3px;
+            overflow: hidden;
+        }
+        .indicator-bar { height: 100%; width: 0%; transition: width 0.3s, background-color 0.3s; }
+
+        .warning-msg {
+            color: #ff6b6b;
+            font-size: 12px;
+            margin-top: 10px;
+            padding: 5px;
+            background: rgba(255, 0, 0, 0.1);
+            border-left: 2px solid #ff4444;
+            font-weight: bold;
+            display: none;
+        }
+
+        .info { font-size: 11px; color: #777; margin-top: 15px; border-top: 1px solid #444; padding-top: 10px; text-align: center;}
+        
+        #ui-panel::-webkit-scrollbar { width: 6px; }
+        #ui-panel::-webkit-scrollbar-thumb { background: #555; border-radius: 3px; }
+    </style>
+    
+    <script async src="https://unpkg.com/es-module-shims@1.6.3/dist/es-module-shims.js"></script>
+    <script type="importmap">
+      {
+        "imports": {
+          "three": "https://cdn.jsdelivr.net/npm/three@0.154.0/build/three.module.js",
+          "three/addons/": "https://cdn.jsdelivr.net/npm/three@0.154.0/examples/jsm/"
+        }
+      }
+    </script>
+</head>
+<body>
+
+    <!-- Help Popup -->
+    <div id="help-popup">
+        <span class="close-help" onclick="hideHelp()">x</span>
+        <div id="help-content"></div>
+    </div>
+
+    <!-- PiP Window -->
+    <div id="pip-container">
+        <div class="pip-section-header" style="display:flex; justify-content:space-between;">
+            <span>Cross Section</span>
+            <span id="pip-depth-val" style="color:#fff; font-weight:normal;">D: --</span>
+        </div>
+        <canvas id="pip-canvas" width="280" height="140"></canvas>
+        
+        <div class="pip-section-header">Pulse Waveform</div>
+        <canvas id="wave-canvas" width="280" height="100"></canvas>
+    </div>
+
+    <!-- Main UI -->
+    <div id="ui-panel">
+        <h1>Weld Physics Sim</h1>
+        
+        <!-- Mode Toggle -->
+        <div class="mode-toggle">
+            <div class="mode-btn active" id="mode-synergic" onclick="setMode('synergic')">SYNERGIC (Presets)</div>
+            <div class="mode-btn" id="mode-manual" onclick="setMode('manual')">MANUAL PULSE</div>
+        </div>
+        
+        <!-- SYNERGIC CONTROLS -->
+        <div id="controls-synergic">
+            <div class="control-group">
+                <div class="label">1. Wire Feed Speed (Preset) <span class="help-icon" onclick="showHelp(1, this)">?</span></div>
+                <div class="btn-grid">
+                    <button onclick="setPower('LOW')" id="btn-LOW" class="active">LOW</button>
+                    <button onclick="setPower('MED')" id="btn-MED">MED</button>
+                    <button onclick="setPower('HIGH')" id="btn-HIGH">HIGH</button>
+                    <button onclick="setPower('MAX')" id="btn-MAX">MAX</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- MANUAL CONTROLS -->
+        <div id="controls-manual" style="display:none;">
+            <div class="control-group">
+                <div class="label">Peak Current <span class="help-icon" onclick="showHelp('peak', this)">?</span></div>
+                <div class="slider-row">
+                    <input type="range" min="300" max="600" step="10" value="450" id="sld-peak" oninput="updateManual()">
+                    <span class="slider-val" id="val-peak">450A</span>
+                </div>
+            </div>
+            <div class="control-group">
+                <div class="label">Background Current <span class="help-icon" onclick="showHelp('bg', this)">?</span></div>
+                <div class="slider-row">
+                    <input type="range" min="20" max="200" step="5" value="80" id="sld-bg" oninput="updateManual()">
+                    <span class="slider-val" id="val-bg">80A</span>
+                </div>
+            </div>
+            <div class="control-group">
+                <div class="label">Pulse Frequency <span class="help-icon" onclick="showHelp('freq', this)">?</span></div>
+                <div class="slider-row">
+                    <input type="range" min="50" max="300" step="5" value="130" id="sld-pfreq" oninput="updateManual()">
+                    <span class="slider-val" id="val-pfreq">130Hz</span>
+                </div>
+            </div>
+            <div class="control-group">
+                <div class="label">Pulse Width <span class="help-icon" onclick="showHelp('width', this)">?</span></div>
+                <div class="slider-row">
+                    <input type="range" min="1.0" max="5.0" step="0.1" value="2.5" id="sld-pwidth" oninput="updateManual()">
+                    <span class="slider-val" id="val-pwidth">2.5ms</span>
+                </div>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="label">2. Travel Speed <span class="help-icon" onclick="showHelp(2, this)">?</span></div>
+            <div class="btn-grid">
+                <button onclick="setSpeed(30)" id="btn-s30">30</button>
+                <button onclick="setSpeed(45)" id="btn-s45" class="active">45</button>
+                <button onclick="setSpeed(60)" id="btn-s60">60</button>
+                <button onclick="setSpeed(80)" id="btn-s80">80</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="label">3. Arc Length Trim <span class="help-icon" onclick="showHelp(3, this)">?</span></div>
+            <div class="btn-grid-5">
+                <button onclick="setTrim(-4)" id="btn-t-4">-4</button>
+                <button onclick="setTrim(-2)" id="btn-t-2">-2</button>
+                <button onclick="setTrim(0)" id="btn-t0" class="active">0</button>
+                <button onclick="setTrim(2)" id="btn-t2">+2</button>
+                <button onclick="setTrim(4)" id="btn-t4">+4</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="label">4. Gas Mixture <span class="help-icon" onclick="showHelp(4, this)">?</span></div>
+            <div class="btn-grid">
+                <button onclick="setGas('95/5')" id="btn-gas-95">95/5</button>
+                <button onclick="setGas('90/10')" id="btn-gas-90" class="active">90/10</button>
+                <button onclick="setGas('85/15')" id="btn-gas-85">85/15</button>
+                <button onclick="setGas('80/20')" id="btn-gas-80">80/20</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="label">5. Weave Width <span class="help-icon" onclick="showHelp(5, this)">?</span></div>
+            <div class="btn-grid">
+                <button onclick="setWidth(1)" id="btn-w1">1 mm</button>
+                <button onclick="setWidth(2)" id="btn-w2" class="active">2 mm</button>
+                <button onclick="setWidth(3)" id="btn-w3">3 mm</button>
+                <button onclick="setWidth(5)" id="btn-w5">5 mm</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="label">6. Oscillation Freq <span class="help-icon" onclick="showHelp(6, this)">?</span></div>
+            <div class="btn-grid"> 
+                <button onclick="setFreq(1)" id="btn-f1">1 Hz</button>
+                <button onclick="setFreq(2)" id="btn-f2">2 Hz</button>
+                <button onclick="setFreq(3)" id="btn-f3" class="active">3 Hz</button>
+                <button onclick="setFreq(4)" id="btn-f4">4 Hz</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="label">7. Arc Dynamics <span class="help-icon" onclick="showHelp(7, this)">?</span></div>
+            <div class="btn-grid-5">
+                <button onclick="setDynamics(-4)" id="btn-d-4">-4</button>
+                <button onclick="setDynamics(-2)" id="btn-d-2">-2</button>
+                <button onclick="setDynamics(0)" id="btn-d0" class="active">0</button>
+                <button onclick="setDynamics(2)" id="btn-d2">+2</button>
+                <button onclick="setDynamics(4)" id="btn-d4">+4</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="label">8. Stickout (CTWD) <span class="help-icon" onclick="showHelp(8, this)">?</span></div>
+            <div class="btn-grid">
+                <button onclick="setStickout(10)" id="btn-so-10">10mm</button>
+                <button onclick="setStickout(15)" id="btn-so-15" class="active">15mm</button>
+                <button onclick="setStickout(20)" id="btn-so-20">20mm</button>
+                <button onclick="setStickout(25)" id="btn-so-25">25mm</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="label">9. Travel Angle (Push/Pull) <span class="help-icon" onclick="showHelp(9, this)">?</span></div>
+            <div class="btn-grid-5">
+                <button onclick="setAngle(-20)" id="btn-a-20">Pull -20</button>
+                <button onclick="setAngle(-10)" id="btn-a-10">Pull -10</button>
+                <button onclick="setAngle(0)" id="btn-a0" class="active">0</button>
+                <button onclick="setAngle(10)" id="btn-a10">Push +10</button>
+                <button onclick="setAngle(20)" id="btn-a20">Push +20</button>
+            </div>
+        </div>
+
+        <div class="control-group">
+            <div class="label">10. Wire Diameter <span class="help-icon" onclick="showHelp(10, this)">?</span></div>
+            <div class="btn-grid">
+                <button onclick="setDiameter(1.0)" id="btn-dia-1">1.0mm</button>
+                <button onclick="setDiameter(1.2)" id="btn-dia-1.2" class="active">1.2mm</button>
+                <button onclick="setDiameter(1.6)" id="btn-dia-1.6">1.6mm</button>
+                <button onclick="setDiameter(2.4)" id="btn-dia-2.4">2.4mm</button>
+            </div>
+        </div>
+
+        <div class="stats-box">
+            <div class="stat-row">
+                <span>Wire Speed (Est):</span>
+                <span class="stat-val" id="disp-wfs">-- m/min</span>
+            </div>
+            <div class="stat-row">
+                <span>Current (Avg):</span>
+                <span class="stat-val" id="disp-amps">-- A</span>
+            </div>
+            <div class="stat-row">
+                <span>Voltage (Est):</span>
+                <span class="stat-val" id="disp-volts">-- V</span>
+            </div>
+            <hr style="border:0; border-top:1px solid #555; margin:8px 0;">
+            <div class="stat-row">
+                <span>Total Heat Input:</span>
+                <span class="stat-val" id="disp-heat">-- kJ/mm</span>
+            </div>
+            <div class="stat-row">
+                <span>Weave Pitch (Step):</span>
+                <span class="stat-val" id="disp-pitch">-- mm</span>
+            </div>
+            <hr style="border:0; border-top:1px solid #555; margin:8px 0;">
+            <div class="stat-row">
+                <span>Energy Density:</span>
+                <span class="stat-val" id="disp-density">-- kJ/mm²</span>
+            </div>
+            <div class="indicator">
+                <div class="indicator-bar" id="density-bar"></div>
+            </div>
+            <div class="warning-msg" id="warning-text"></div>
+        </div>
+
+        <div class="info">
+            Left Click: Rotate | Right Click: Pan | Scroll: Zoom
+        </div>
+    </div>
+
+    <div id="canvas-container"></div>
+
+    <script type="module">
+        import * as THREE from 'three';
+        import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+
+        // --- HELP DATA ---
+        const helpData = {
+            1: { title: "Wire Feed Speed (Amps)", text: "Primary power. Increases deposition rate & amperage.<br><em>Effect:</em> Thicker bead, higher heat, more spatter." },
+            2: { title: "Travel Speed", text: "Speed of torch movement.<br><em>Effect:</em> Fast = Thin bead, Cool. Slow = Thick bead, Hot." },
+            3: { title: "Arc Length Trim", text: "Voltage adjustment.<br><em>+ Trim:</em> Long/Wide arc, flat bead.<br><em>- Trim:</em> Short/Tight arc, tall/narrow bead." },
+            4: { title: "Gas Mixture", text: "Thermal & Spatter.<br><em>80/20 (CO2):</em> Hotter, deeper HAZ.<br><em>95/5 (Ar):</em> Very Low Spatter." },
+            5: { title: "Weave Width", text: "Oscillation width.<br><em>Wide:</em> Spreads heat (Low Density).<br><em>Narrow:</em> Concentrates heat (High Density)." },
+            6: { title: "Oscillation Freq", text: "Cycles per second.<br><em>Low:</em> Coarse steps.<br><em>High:</em> Smooth ripples." },
+            7: { title: "Arc Dynamics", text: "Arc stiffness.<br><em>+ Hard:</em> Digging, flickering arc.<br><em>- Soft:</em> Stable, wetting arc." },
+            8: { title: "Stickout (CTWD)", text: "Contact Tip to Work Distance.<br><em>Long (25mm):</em> High resistance drops Amps (Cold)." },
+            9: { title: "Travel Angle", text: "Push vs Pull/Drag.<br><em>Pull (-):</em> Deeper penetration.<br><em>Push (+):</em> Flatter bead." },
+            10: { title: "Wire Diameter", text: "Thickness of the filler wire.<br><em>Large (2.4mm):</em> Massive deposition & heat input. Requires high amps." },
+            'peak': { title: "Peak Current", text: "The high current phase. Melts the droplet and digs into base metal.<br><em>Effect:</em> Controls penetration depth." },
+            'bg': { title: "Background Current", text: "The low current phase. Maintains arc between pulses.<br><em>Effect:</em> Controls puddle fluidity and bead width." },
+            'freq': { title: "Pulse Frequency", text: "Pulses per second (Hz).<br><em>High:</em> Focused arc.<br><em>Low:</em> Broader droplet transfer." },
+            'width': { title: "Pulse Width", text: "Duration of the peak phase (ms).<br><em>Long:</em> More heat, hotter weld." }
+        };
+
+        window.showHelp = (id, el) => {
+            const popup = document.getElementById('help-popup');
+            const content = document.getElementById('help-content');
+            const data = helpData[id];
+            if(!data) return;
+            content.innerHTML = `<strong>${data.title}</strong>${data.text}`;
+            popup.style.display = "block";
+            popup.style.top = (el.offsetTop + 20) + "px";
+            popup.style.left = "40px";
+        };
+        window.hideHelp = () => { document.getElementById('help-popup').style.display = "none"; };
+
+        // --- PHYSICS DATA ---
+        const BASE_SPEED_CM_MIN = 45; 
+        const DATA = {
+            LOW:  { heat: 0.54, color: 0x4cc9f0, wfs: 7.1,  amps: 207, volts: 24.3 },
+            MED:  { heat: 0.75, color: 0x4361ee, wfs: 8.9,  amps: 261, volts: 27.0 },
+            HIGH: { heat: 0.98, color: 0xf72585, wfs: 10.7, amps: 311, volts: 29.6 },
+            MAX:  { heat: 1.35, color: 0xff0000, wfs: 12.7, amps: 382, volts: 33.1 }
+        };
+        const GAS_MODIFIERS = { '95/5': 0.96, '90/10': 1.0, '85/15': 1.04, '80/20': 1.08 };
+
+        const state = { 
+            mode: 'synergic', 
+            power: 'LOW', width: 2, freq: 3, gas: '90/10', speed: 45, trim: 0, dynamics: 0, stickout: 15, angle: 0, diameter: 1.2,
+            manual: { peak: 450, bg: 80, freq: 130, width: 2.5 }
+        };
+
+        // --- WAVEFORM DRAW ---
+        function drawWaveform(peak, bg, freq, widthMs) {
+            const canvas = document.getElementById('wave-canvas');
+            if(!canvas) return;
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width;
+            const h = canvas.height;
+            
+            ctx.fillStyle = '#111';
+            ctx.fillRect(0,0,w,h);
+            
+            ctx.strokeStyle = '#333';
+            ctx.lineWidth = 1;
+            ctx.beginPath();
+            for(let y=20; y<h; y+=20) { ctx.moveTo(0,y); ctx.lineTo(w,y); }
+            ctx.stroke();
+
+            const mapY = (amp) => h - (amp / 600) * h;
+            const peakY = mapY(peak);
+            const bgY = mapY(bg);
+
+            const periodMs = 1000/freq;
+            const totalMs = periodMs * 3;
+            const pxPerMs = w / totalMs;
+            
+            const widthPx = widthMs * pxPerMs;
+            const periodPx = periodMs * pxPerMs;
+
+            ctx.strokeStyle = '#00d2ff';
+            ctx.lineWidth = 2;
+            ctx.beginPath();
+            
+            let x = 0;
+            ctx.moveTo(x, bgY);
+            
+            for(let i=0; i<4; i++) {
+                ctx.lineTo(x, peakY); 
+                ctx.lineTo(x + widthPx, peakY); 
+                ctx.lineTo(x + widthPx, bgY); 
+                ctx.lineTo(x + periodPx, bgY); 
+                x += periodPx;
+            }
+            ctx.stroke();
+            
+            ctx.fillStyle = '#00d2ff';
+            ctx.font = '10px monospace';
+            ctx.fillText(`Peak: ${peak}A`, 5, peakY + 12);
+            ctx.fillStyle = '#888';
+            ctx.fillText(`Bg: ${bg}A`, 5, bgY - 4);
+        }
+
+        // --- THREE.JS SETUP ---
+        const container = document.getElementById('canvas-container');
+        const scene = new THREE.Scene();
+        scene.background = new THREE.Color(0x222222);
+        scene.fog = new THREE.FogExp2(0x222222, 0.005);
+
+        const camera = new THREE.PerspectiveCamera(45, window.innerWidth / window.innerHeight, 0.1, 1000);
+        camera.position.set(-50, 60, 80);
+
+        const renderer = new THREE.WebGLRenderer({ antialias: true });
+        renderer.setSize(window.innerWidth, window.innerHeight);
+        renderer.shadowMap.enabled = true;
+        container.appendChild(renderer.domElement);
+
+        const controls = new OrbitControls(camera, renderer.domElement);
+        controls.enableDamping = true;
+        controls.target.set(30, 0, 0);
+
+        const ambientLight = new THREE.AmbientLight(0x404040, 1.5);
+        scene.add(ambientLight);
+
+        const dirLight = new THREE.DirectionalLight(0xffffff, 1);
+        dirLight.position.set(-10, 50, 20);
+        dirLight.castShadow = true;
+        scene.add(dirLight);
+
+        const arcLight = new THREE.PointLight(0x00d2ff, 5, 50);
+        arcLight.position.set(0, 5, 0);
+        scene.add(arcLight);
+
+        const plateGeo = new THREE.PlaneGeometry(300, 100);
+        const plateMat = new THREE.MeshStandardMaterial({ color: 0x555555, roughness: 0.7, metalness: 0.6, side: THREE.DoubleSide });
+        const plate = new THREE.Mesh(plateGeo, plateMat);
+        plate.rotation.x = -Math.PI / 2;
+        plate.receiveShadow = true;
+        scene.add(plate);
+
+        const gridHelper = new THREE.GridHelper(300, 30, 0x333333, 0x333333);
+        gridHelper.position.y = 0.1;
+        scene.add(gridHelper);
+
+        const torchGroup = new THREE.Group();
+        const nozzleGeo = new THREE.CylinderGeometry(4, 2, 10, 16);
+        const nozzleMat = new THREE.MeshStandardMaterial({ color: 0xaa6600, metalness: 0.8, roughness: 0.2 });
+        const nozzle = new THREE.Mesh(nozzleGeo, nozzleMat);
+        nozzle.position.y = 10;
+        torchGroup.add(nozzle);
+        const tipGeo = new THREE.CylinderGeometry(0.5, 0.5, 5, 8);
+        const tipMat = new THREE.MeshStandardMaterial({ color: 0xcccccc });
+        const tip = new THREE.Mesh(tipGeo, tipMat);
+        tip.position.y = 3;
+        torchGroup.add(tip);
+        scene.add(torchGroup);
+
+        let weldMesh = null;
+        let hazMesh = null;
+        
+        // --- SPATTER SYSTEM ---
+        const PARTICLE_COUNT = 300;
+        const spatterGeo = new THREE.BufferGeometry();
+        const positions = new Float32Array(PARTICLE_COUNT * 3);
+        const velocities = new Float32Array(PARTICLE_COUNT * 3);
+        const lifetimes = new Float32Array(PARTICLE_COUNT); 
+        
+        for(let i=0; i<PARTICLE_COUNT; i++) {
+            positions[i*3] = 0; positions[i*3+1] = -100; positions[i*3+2] = 0;
+            velocities[i*3] = 0; velocities[i*3+1] = 0; velocities[i*3+2] = 0;
+            lifetimes[i] = 0; 
+        }
+        spatterGeo.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+        
+        function createSparkTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 32; canvas.height = 32;
+            const ctx = canvas.getContext('2d');
+            const grad = ctx.createRadialGradient(16, 16, 0, 16, 16, 16);
+            grad.addColorStop(0, '#ffffaa');
+            grad.addColorStop(0.4, '#ffaa00');
+            grad.addColorStop(1, 'rgba(0,0,0,0)');
+            ctx.fillStyle = grad;
+            ctx.fillRect(0,0,32,32);
+            return new THREE.CanvasTexture(canvas);
+        }
+
+        const spatterMat = new THREE.PointsMaterial({
+            color: 0xffaa00,
+            size: 2.0,
+            map: createSparkTexture(),
+            transparent: true,
+            blending: THREE.AdditiveBlending,
+            depthWrite: false
+        });
+        const spatterSystem = new THREE.Points(spatterGeo, spatterMat);
+        scene.add(spatterSystem);
+
+        function updateSpatter(dt, currentX, currentZ, arcY) {
+            const chance = state.currentSpatterFactor || 0.1;
+            const posAttr = spatterSystem.geometry.attributes.position;
+            
+            for(let i=0; i<PARTICLE_COUNT; i++) {
+                if(lifetimes[i] <= 0) {
+                    if(Math.random() < 0.1 * chance) {
+                        lifetimes[i] = 1.0; 
+                        positions[i*3] = currentX;
+                        positions[i*3+1] = arcY; 
+                        positions[i*3+2] = currentZ;
+                        const angle = Math.random() * Math.PI * 2;
+                        const speed = 10 + Math.random() * 20;
+                        const spread = 5 + Math.random() * 5;
+                        velocities[i*3] = Math.cos(angle) * spread;
+                        velocities[i*3+1] = speed; 
+                        velocities[i*3+2] = Math.sin(angle) * spread;
+                    }
+                } else {
+                    lifetimes[i] -= dt * 1.5; 
+                    velocities[i*3+1] -= 9.8 * 8 * dt; 
+                    positions[i*3] += velocities[i*3] * dt;
+                    positions[i*3+1] += velocities[i*3+1] * dt;
+                    positions[i*3+2] += velocities[i*3+2] * dt;
+                    if(positions[i*3+1] < 0) lifetimes[i] = 0; 
+                }
+            }
+            posAttr.needsUpdate = true;
+        }
+
+        function createRippleTexture() {
+            const canvas = document.createElement('canvas');
+            canvas.width = 64; canvas.height = 64;
+            const ctx = canvas.getContext('2d');
+            const grd = ctx.createLinearGradient(0, 0, 64, 0);
+            grd.addColorStop(0.0, '#bbbbbb');
+            grd.addColorStop(0.5, '#ffffff'); 
+            grd.addColorStop(1.0, '#bbbbbb');
+            ctx.fillStyle = grd;
+            ctx.fillRect(0, 0, 64, 64);
+            const tex = new THREE.CanvasTexture(canvas);
+            tex.wrapS = THREE.RepeatWrapping;
+            tex.wrapT = THREE.RepeatWrapping;
+            return tex;
+        }
+        const rippleTexture = createRippleTexture();
+        
+        function getMmSec() {
+            return (state.speed * 10) / 60;
+        }
+
+        // --- CALCULATE PHYSICS ---
+        function calculatePhysics() {
+            let currentAmpsCalc = 0;
+            let currentVoltsCalc = 0;
+            let currentWFS = 0;
+
+            if (state.mode === 'synergic') {
+                const sData = DATA[state.power];
+                currentAmpsCalc = sData.amps;
+                currentVoltsCalc = sData.volts;
+                currentWFS = sData.wfs;
+            } else {
+                // Manual
+                const p = state.manual.peak;
+                const b = state.manual.bg;
+                const f = state.manual.freq;
+                const w = state.manual.width;
+                const period = 1000/f;
+                const duty = w/period;
+                currentAmpsCalc = Math.round((p * duty) + (b * (1 - duty)));
+                currentVoltsCalc = 14 + (0.05 * currentAmpsCalc);
+                // Est WFS for manual display
+                currentWFS = (currentAmpsCalc / 30).toFixed(1);
+            }
+
+            const baseStickout = 15;
+            const stickoutDelta = state.stickout - baseStickout;
+            const stickoutAmpsFactor = 1.0 - (stickoutDelta * 0.015);
+            const diamAmpFactor = state.diameter / 1.2;
+            
+            const realAmps = Math.round(currentAmpsCalc * stickoutAmpsFactor * diamAmpFactor);
+            const realVolts = currentVoltsCalc + (state.trim * 0.5);
+
+            // Heat Input Calculation (Metric Standard EN 1011-1)
+            const travelSpeedMM = state.speed * 10; // cm/min -> mm/min
+            const efficiency = 0.8;
+            
+            const totalHeat = (realVolts * realAmps * 60 * efficiency) / (travelSpeedMM * 1000);
+            
+            // Density & Visual Factors (Visual only, not displayed text)
+            const areaFactor = Math.pow(state.diameter / 1.2, 2);
+            let trimWidthFactor = 1.0 + (state.trim * 0.05); 
+            let angleWidthFactor = (state.angle > 0) ? 1.15 : (state.angle < 0 ? 0.85 : 1.0);
+            
+            // Gas Mod (Visual only)
+            const gasMod = GAS_MODIFIERS[state.gas];
+            
+            // Adjusted Heat for Visuals (HAZ size)
+            const visualHeat = totalHeat * gasMod; 
+            
+            const density = visualHeat / (state.width * trimWidthFactor * angleWidthFactor * Math.sqrt(areaFactor));
+            const pitch = (travelSpeedMM / 60) / state.freq; // mm/sec / Hz
+
+            return {
+                wfs: currentWFS,
+                amps: realAmps,
+                volts: realVolts,
+                heat: totalHeat, // Pure electrical heat
+                visualHeat: visualHeat, // Gas modified for HAZ
+                density: density,
+                pitch: pitch,
+                areaFactor: areaFactor
+            };
+        }
+
+        // --- DRAW PIP CROSS SECTION (FIXED SCALE) ---
+        function drawCrossSection(phys, width, trimModifier, dynamicsModifier, angleModifier) {
+            const canvas = document.getElementById('pip-canvas');
+            const ctx = canvas.getContext('2d');
+            const w = canvas.width; // 280
+            const h = canvas.height; // 140
+
+            ctx.fillStyle = "#1a1a1a";
+            ctx.fillRect(0, 0, w, h);
+
+            // --- 1. PHYSICS CALCS (MM) ---
+            let depthFactor = 1.0;
+            let widthFactor = 1.0;
+
+            if (trimModifier > 0) { widthFactor += (trimModifier * 0.05); depthFactor -= (trimModifier * 0.02); }
+            else if (trimModifier < 0) { widthFactor += (trimModifier * 0.04); depthFactor -= (trimModifier * 0.05); }
+            if (dynamicsModifier > 0) { depthFactor += (dynamicsModifier * 0.03); widthFactor -= (dynamicsModifier * 0.02); }
+            else if (dynamicsModifier < 0) { depthFactor += (dynamicsModifier * 0.02); widthFactor -= (dynamicsModifier * 0.03); }
+            if (angleModifier > 0) { depthFactor *= 0.9; widthFactor *= 1.15; } 
+            else if (angleModifier < 0) { depthFactor *= 1.15; widthFactor *= 0.85; }
+
+            // TUNED PHYSICS: High Density (Finger) digs deeper
+            let maxDepthMM = ((phys.visualHeat * 4.0) + (phys.density * 12.0)) * depthFactor;
+            if (maxDepthMM < 0.5) maxDepthMM = 0.5;
+
+            let baseWidthMM = Math.max(width * 1.5, 4); 
+            let nuggetWidthMM = baseWidthMM * widthFactor;
+
+            // HAZ Dims (MM)
+            let hazDepthMM = maxDepthMM + (phys.visualHeat * 3.0) + 2.0; 
+            let hazWidthMM = nuggetWidthMM + (phys.visualHeat * 5.0) + 2.0;
+
+            // Reinforcement Height (MM)
+            let reinfHeightMM = (nuggetWidthMM * 0.15); 
+            if (dynamicsModifier < 0) reinfHeightMM *= 0.8; 
+            if (angleModifier > 0) reinfHeightMM *= 0.8;
+            if (angleModifier < 0) reinfHeightMM *= 1.2;
+
+            // --- 2. FIXED SCALE (6px per mm) ---
+            const scale = 6.0; 
+            
+            // Anchor the surface Y at a fixed visual point
+            const surfaceY = 50; 
+            const centerX = w / 2;
+
+            // --- 3. DRAWING ---
+            // Draw Plate
+            ctx.fillStyle = "#444";
+            ctx.fillRect(0, surfaceY, w, h - surfaceY);
+            
+            // Draw faint surface line
+            ctx.strokeStyle = "#666";
+            ctx.setLineDash([5, 3]);
+            ctx.beginPath(); ctx.moveTo(0, surfaceY); ctx.lineTo(w, surfaceY); ctx.stroke();
+            ctx.setLineDash([]);
+
+            // Convert to pixels for drawing
+            const visualWidth = nuggetWidthMM * scale;
+            const maxDepthPx = maxDepthMM * scale;
+            
+            // Recalculate HAZ pixels based on MM to match
+            const hazW_Px = hazWidthMM * scale;
+            const hazD_Px = hazDepthMM * scale; 
+
+            // Draw HAZ
+            ctx.save();
+            ctx.beginPath();
+            ctx.moveTo(centerX - hazW_Px/2, surfaceY);
+            
+            const isFinger = (phys.density > 0.45 || trimModifier < -2 || dynamicsModifier > 2 || angleModifier < -10);
+            
+            if (isFinger) {
+                const tightness = 0.2 - (dynamicsModifier * 0.02); 
+                ctx.bezierCurveTo(
+                    centerX - hazW_Px * tightness, surfaceY + hazD_Px * 0.8,
+                    centerX + hazW_Px * tightness, surfaceY + hazD_Px * 0.8,
+                    centerX + hazW_Px/2, surfaceY
+                );
+            } else {
+                ctx.bezierCurveTo(
+                    centerX - hazW_Px/2, surfaceY + hazD_Px,
+                    centerX + hazW_Px/2, surfaceY + hazD_Px,
+                    centerX + hazW_Px/2, surfaceY
+                );
+            }
+            ctx.closePath();
+            ctx.clip(); // Clip all subsequent drawing to the HAZ shape
+
+            // Draw Background Heat Tint first
+            const haloGrad = ctx.createRadialGradient(centerX, surfaceY, visualWidth/4, centerX, surfaceY + maxDepthPx/2, hazD_Px);
+            if (phys.density > 0.6) {
+                haloGrad.addColorStop(0, "rgba(255, 200, 150, 0.9)"); haloGrad.addColorStop(0.3, "rgba(255, 60, 0, 0.6)"); haloGrad.addColorStop(1, "rgba(50, 0, 0, 0)");
+            } else {
+                haloGrad.addColorStop(0.2, "rgba(220, 200, 150, 0.6)"); haloGrad.addColorStop(0.5, "rgba(150, 50, 200, 0.5)"); haloGrad.addColorStop(0.8, "rgba(80, 100, 255, 0.3)"); haloGrad.addColorStop(1, "rgba(0, 0, 0, 0)");
+            }
+            ctx.fillStyle = haloGrad;
+            ctx.fillRect(0, 0, w, h); // Fill entire clipped area with gradient
+
+            // Draw Grains
+            // Coarse near nugget (Center), Fine further away
+            // Physics: Max grain size proportional to Heat Input
+            const baseGrainSize = 4 + (phys.visualHeat * 3.0); // Increased base size
+            const step = Math.max(5, baseGrainSize);
+            
+            ctx.strokeStyle = "rgba(0,0,0,0.5)"; // Darker lines
+            ctx.lineWidth = 0.8; // Thicker lines
+
+            // Iterate bounding box of HAZ
+            const startX = centerX - hazW_Px/2;
+            const endX = centerX + hazW_Px/2;
+            const startY = surfaceY;
+            const endY = surfaceY + hazD_Px;
+
+            for (let y = startY; y < endY; y += step) {
+                for (let x = startX; x < endX; x += step) {
+                    // Distance from approx center of heat source (surface center)
+                    const dx = x - centerX;
+                    const dy = y - surfaceY;
+                    const dist = Math.sqrt(dx*dx + dy*dy);
+                    
+                    // Normalized distance (0 at weld, 1 at HAZ edge)
+                    const normDist = Math.min(1, dist / (hazD_Px * 0.8));
+                    
+                    // Grain scale: 1.0 near weld (Coarse), 0.3 far away (Fine)
+                    // Higher heat maintains coarseness further out
+                    const grainScale = Math.max(0.3, (1.0 - (normDist * (1.0 - (phys.visualHeat/3.0)))));
+                    
+                    const size = step * grainScale;
+                    
+                    // Randomized positions for organic look
+                    const offX = (Math.random() - 0.5) * step * 0.4;
+                    const offY = (Math.random() - 0.5) * step * 0.4;
+                    
+                    // Draw Grain Cell (Polygon-ish)
+                    ctx.beginPath();
+                    // Simple irregular shape (hexagon-ish)
+                    for (let i = 0; i < 6; i++) {
+                        const angle = (i / 6) * Math.PI * 2;
+                        const r = (size / 2) * (0.8 + Math.random() * 0.4);
+                        const px = (x + offX) + Math.cos(angle) * r;
+                        const py = (y + offY) + Math.sin(angle) * r;
+                        if (i === 0) ctx.moveTo(px, py);
+                        else ctx.lineTo(px, py);
+                    }
+                    ctx.closePath();
+                    ctx.stroke();
+                }
+            }
+
+            ctx.restore(); 
+            // --- GRAIN VISUALIZATION END ---
+
+
+            // Draw Nugget (Overlays Grains)
+            ctx.beginPath();
+            ctx.moveTo(centerX - visualWidth/2, surfaceY);
+            if (isFinger) {
+                const tightness = 0.2 - (dynamicsModifier * 0.02); 
+                ctx.bezierCurveTo(centerX - visualWidth * tightness, surfaceY + maxDepthPx * 0.8, centerX + visualWidth * tightness, surfaceY + maxDepthPx * 0.8, centerX + visualWidth/2, surfaceY);
+            } else {
+                ctx.bezierCurveTo(centerX - visualWidth/2, surfaceY + maxDepthPx, centerX + visualWidth/2, surfaceY + maxDepthPx, centerX + visualWidth/2, surfaceY);
+            }
+            ctx.closePath();
+            const grad = ctx.createLinearGradient(0, surfaceY, 0, surfaceY + maxDepthPx);
+            if (phys.density > 0.6) { grad.addColorStop(0, "#ffffff"); grad.addColorStop(0.5, "#ff4444"); grad.addColorStop(1, "#aa0000"); }
+            else if (phys.density > 0.4) { grad.addColorStop(0, "#fffacd"); grad.addColorStop(0.5, "#ffd700"); grad.addColorStop(1, "#ffa500"); }
+            else { grad.addColorStop(0, "#e0e0e0"); grad.addColorStop(1, "#a0a0a0"); }
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            // Draw Reinforcement
+            const reinfHeightPx = reinfHeightMM * scale;
+            ctx.beginPath();
+            ctx.moveTo(centerX - visualWidth/2, surfaceY);
+            ctx.quadraticCurveTo(centerX, surfaceY - reinfHeightPx, centerX + visualWidth/2, surfaceY);
+            ctx.fillStyle = grad;
+            ctx.fill();
+
+            // Dimension Line
+            ctx.strokeStyle = "#00d2ff"; ctx.lineWidth = 1; ctx.fillStyle = "#00d2ff"; ctx.font = "11px monospace"; ctx.textAlign = "center";
+            const dimY = surfaceY - reinfHeightPx - 10; 
+            ctx.beginPath(); ctx.moveTo(centerX - visualWidth/2, dimY); ctx.lineTo(centerX + visualWidth/2, dimY); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(centerX - visualWidth/2, dimY - 3); ctx.lineTo(centerX - visualWidth/2, dimY + 3); ctx.stroke();
+            ctx.beginPath(); ctx.moveTo(centerX + visualWidth/2, dimY - 3); ctx.lineTo(centerX + visualWidth/2, dimY + 3); ctx.stroke();
+            ctx.fillText(nuggetWidthMM.toFixed(1) + " mm", centerX, dimY - 5);
+
+            document.getElementById('pip-depth-val').innerHTML = `D: ${maxDepthMM.toFixed(1)}mm | <span style="color:#00d2ff">W: ${nuggetWidthMM.toFixed(1)}mm</span>`;
+            
+            ctx.fillStyle = "#aaa"; ctx.font = "10px Arial"; 
+            ctx.fillText("HAZ", centerX + hazW_Px/2 + 5, surfaceY + 10);
+            
+            if (phys.density > 0.6) { ctx.font = "bold 14px Arial"; ctx.fillStyle = "red"; ctx.fillText("FINGER PROFILE!", 10, h - 10); }
+        }
+
+        function updateWeldGeometry() {
+            if (weldMesh) scene.remove(weldMesh);
+            if (hazMesh) scene.remove(hazMesh);
+
+            const speedMmSec = getMmSec();
+            const freq = state.freq;
+            const amp = state.width / 2;
+            
+            // Calculate Dynamic Resolution for smoothness
+            const weldLength = 200; 
+            const totalTime = weldLength / speedMmSec; 
+            const totalCycles = totalTime * freq;
+            
+            let steps = Math.max(800, Math.ceil(totalCycles * 50));
+            if (steps > 12000) steps = 12000; 
+
+            const points = [];
+            for (let i = 0; i <= steps; i++) {
+                const t = (i / steps) * totalTime; 
+                const x = -100 + (speedMmSec * t); 
+                const z = amp * Math.sin(2 * Math.PI * freq * t);
+                points.push(new THREE.Vector3(x, 0.5, z));
+            }
+            const curve = new THREE.CatmullRomCurve3(points);
+
+            // CALCULATE PHYSICS
+            const phys = calculatePhysics();
+
+            // --- VISUAL RADIUS (RESTORED) ---
+            // Formula: Radius = 3.5 * sqrt(WFS / Speed)
+            let wfsNum = parseFloat(phys.wfs);
+            let effectiveWFS = wfsNum * phys.areaFactor;
+            
+            let ratio = effectiveWFS / state.speed;
+            let physRadius = 3.5 * Math.sqrt(ratio); 
+
+            // --- PHYSICS: TRIM & DYNAMICS ---
+            let trimWidthFactor = 1.0 + (state.trim * 0.05); 
+            let dynamicsWidthFactor = 1.0 - (state.dynamics * 0.01); 
+            
+            let angleWidthFactor = 1.0;
+            if (state.angle > 0) angleWidthFactor = 1.15; 
+            if (state.angle < 0) angleWidthFactor = 0.85; 
+
+            const pitch = speedMmSec / freq; 
+            let definitionFactor = 1.0;
+            if (pitch < 3.0 && freq >= 3) {
+                definitionFactor = 0.65; 
+            } else if (freq >= 3) {
+                definitionFactor = 0.85;
+            }
+
+            let tubeRadius = physRadius * trimWidthFactor * dynamicsWidthFactor * definitionFactor * angleWidthFactor;
+
+            // Increase segments for a smoother, more "snake-like" curve (1200 segments, 16 radial)
+            const geometry = new THREE.TubeGeometry(curve, 1200, tubeRadius, 16, false);
+
+            // Increase ripple repeat for overlap. 2.5x cycles creates a nice "dime" overlap.
+            rippleTexture.repeat.set(totalCycles * 2.5, 1);
+
+            const arcY = 2 + (state.trim * 0.3); 
+            arcLight.position.y = arcY; 
+            
+            drawCrossSection(phys, state.width, state.trim, state.dynamics, state.angle);
+            
+            // REVISED 3D HAZ
+            const hazRadius = tubeRadius + (phys.visualHeat * 1.5); 
+            
+            // Match the weld bead's segment count for consistency
+            const hazGeometry = new THREE.TubeGeometry(curve, 1200, hazRadius, 16, false);
+            let hazColor = 0x5500aa; let hazOpacity = 0.3;
+            if (phys.density > 0.5) { hazColor = 0xff4400; hazOpacity = 0.5; } else if (phys.density > 0.35) { hazColor = 0x8844aa; }
+            const hazMaterial = new THREE.MeshBasicMaterial({ color: hazColor, transparent: true, opacity: hazOpacity, side: THREE.DoubleSide });
+            hazMesh = new THREE.Mesh(hazGeometry, hazMaterial);
+            hazMesh.scale.set(1, 0.05, 1); hazMesh.position.y = 0.05; 
+            scene.add(hazMesh);
+
+            let colorVal; let emissiveInt = 0;
+            if (phys.density < 0.2) { colorVal = new THREE.Color(0x51cf66); } 
+            else if (phys.density < 0.45) { colorVal = new THREE.Color(0xffd43b); } 
+            else if (phys.density < 0.7) { colorVal = new THREE.Color(0xff6b6b); emissiveInt = 0.3; } 
+            else { colorVal = new THREE.Color(0xffffff); emissiveInt = 0.8; }
+
+            const material = new THREE.MeshStandardMaterial({ 
+                map: rippleTexture,
+                color: colorVal, 
+                roughness: 0.3, 
+                metalness: 0.1, 
+                emissive: phys.density > 0.45 ? 0xff0000 : 0x000000, 
+                emissiveIntensity: emissiveInt
+            });
+            weldMesh = new THREE.Mesh(geometry, material);
+            weldMesh.castShadow = true;
+            scene.add(weldMesh);
+
+            arcLight.color.set(colorVal);
+            arcLight.intensity = (2 + (phys.amps / 100)); 
+            
+            // Draw Waveform
+            if (state.mode === 'manual') {
+                drawWaveform(state.manual.peak, state.manual.bg, state.manual.freq, state.manual.width);
+            } else {
+                const s = DATA[state.power];
+                drawWaveform(s.amps * 1.6, s.amps * 0.4, 150, 2.0); 
+            }
+            
+            // Update Spatter Chance Global
+            let stabilityFactor = 1.0;
+            if (state.mode === 'manual') {
+                const f = state.manual.freq;
+                const w = state.manual.width;
+                const period = 1000/f;
+                const duty = w/period;
+                if (duty > 0.8 || duty < 0.1) stabilityFactor = 3.0; 
+            }
+            const gasFactor = { '95/5': 0.1, '90/10': 0.4, '85/15': 0.8, '80/20': 1.5 }[state.gas];
+            const dynFactor = 1.0 + (state.dynamics * 0.2); 
+            const trimFactor = (state.trim < -2) ? 1.8 : 1.0;
+            state.currentSpatterFactor = 0.5 * gasFactor * dynFactor * trimFactor * stabilityFactor * (phys.amps/200);
+        }
+
+        const clock = new THREE.Clock();
+
+        function animate() {
+            requestAnimationFrame(animate);
+            const dt = clock.getDelta();
+            const time = clock.getElapsedTime();
+            const speedMmSec = getMmSec();
+            const visualSpeed = speedMmSec * 2; 
+            const animTime = time % 12; 
+            const currentX = -100 + (visualSpeed * animTime);
+            
+            const stickoutOffset = state.stickout - 15;
+            const arcY = 2 + (state.trim * 0.3);
+
+            let currentZ = 0;
+
+            if (currentX < 100) {
+                const amp = state.width / 2;
+                const freq = state.freq;
+                const realT = (currentX + 100) / speedMmSec;
+                const z = amp * Math.sin(2 * Math.PI * freq * realT);
+                currentZ = z;
+                
+                torchGroup.position.set(currentX, stickoutOffset, z);
+                
+                const angleRad = (state.angle * Math.PI) / 180;
+                torchGroup.rotation.z = angleRad;
+
+                arcLight.position.set(currentX, arcY, z);
+            } else {
+                torchGroup.position.set(-100, stickoutOffset, 0);
+            }
+            
+            let flickerSpeed = 1.0 + (state.dynamics * 0.2); 
+            let flickerAmp = 0.2 + (state.dynamics * 0.03); 
+            if (flickerSpeed < 0.2) flickerSpeed = 0.2;
+            if (flickerAmp < 0.05) flickerAmp = 0.05;
+            const flickerVal = Math.sin(time * 20 * flickerSpeed) * Math.cos(time * 43 * flickerSpeed);
+            
+            let baseInt = (2 + (state.power === 'MAX' ? 3 : 0));
+            arcLight.intensity = baseInt * (1 + flickerVal * flickerAmp);
+
+            if (currentX < 100) {
+                updateSpatter(dt, currentX, currentZ, arcY);
+            }
+
+            controls.update();
+            renderer.render(scene, camera);
+        }
+
+        window.setMode = (m) => {
+            state.mode = m;
+            document.getElementById('mode-synergic').classList.toggle('active', m==='synergic');
+            document.getElementById('mode-manual').classList.toggle('active', m==='manual');
+            
+            document.getElementById('controls-synergic').style.display = (m==='synergic') ? 'block' : 'none';
+            document.getElementById('controls-manual').style.display = (m==='manual') ? 'block' : 'none';
+            
+            updateUI(); 
+            updateWeldGeometry();
+        };
+
+        window.updateManual = () => {
+            state.manual.peak = parseInt(document.getElementById('sld-peak').value);
+            state.manual.bg = parseInt(document.getElementById('sld-bg').value);
+            state.manual.freq = parseInt(document.getElementById('sld-pfreq').value);
+            state.manual.width = parseFloat(document.getElementById('sld-pwidth').value);
+            
+            document.getElementById('val-peak').innerText = state.manual.peak + "A";
+            document.getElementById('val-bg').innerText = state.manual.bg + "A";
+            document.getElementById('val-pfreq').innerText = state.manual.freq + "Hz";
+            document.getElementById('val-pwidth').innerText = state.manual.width.toFixed(1) + "ms";
+            
+            updateWeldGeometry();
+        };
+
+        window.setPower = (val) => { state.power = val; updateUI(); updateWeldGeometry(); };
+        window.setWidth = (val) => { state.width = val; updateUI(); updateWeldGeometry(); };
+        window.setFreq  = (val) => { state.freq = val; updateUI(); updateWeldGeometry(); };
+        window.setGas   = (val) => { state.gas = val; updateUI(); updateWeldGeometry(); };
+        window.setSpeed = (val) => { state.speed = val; updateUI(); updateWeldGeometry(); };
+        window.setTrim  = (val) => { state.trim = val; updateUI(); updateWeldGeometry(); };
+        window.setDynamics = (val) => { state.dynamics = val; updateUI(); updateWeldGeometry(); };
+        window.setStickout = (val) => { state.stickout = val; updateUI(); updateWeldGeometry(); };
+        window.setAngle = (val) => { state.angle = val; updateUI(); updateWeldGeometry(); };
+        window.setDiameter = (val) => { state.diameter = val; updateUI(); updateWeldGeometry(); };
+
+        function updateUI() {
+            document.querySelectorAll('button').forEach(b => b.classList.remove('active', 'danger'));
+            if(state.mode === 'synergic') {
+                document.getElementById(`btn-${state.power}`).classList.add('active');
+                if (state.power === 'MAX') document.getElementById(`btn-MAX`).classList.add('danger');
+            }
+            
+            document.getElementById(`btn-w${state.width}`).classList.add('active');
+            document.getElementById(`btn-f${state.freq}`).classList.add('active');
+            document.getElementById(`btn-s${state.speed}`).classList.add('active');
+            
+            const trimIdMap = { '-4': 'btn-t-4', '-2': 'btn-t-2', '0': 'btn-t0', '2': 'btn-t2', '4': 'btn-t4' };
+            document.getElementById(trimIdMap[state.trim]).classList.add('active');
+            const dynIdMap = { '-4': 'btn-d-4', '-2': 'btn-d-2', '0': 'btn-d0', '2': 'btn-d2', '4': 'btn-d4' };
+            document.getElementById(dynIdMap[state.dynamics]).classList.add('active');
+            const gasKey = state.gas.split('/')[0];
+            const gasBtnId = `btn-gas-${gasKey}`;
+            document.getElementById(gasBtnId).classList.add('active');
+            const stickoutId = `btn-so-${state.stickout}`;
+            document.getElementById(stickoutId).classList.add('active');
+            
+            const ang = state.angle;
+            let aId = 'btn-a0';
+            if (ang == -20) aId = 'btn-a-20'; else if (ang == -10) aId = 'btn-a-10'; else if (ang == 10) aId = 'btn-a10'; else if (ang == 20) aId = 'btn-a20';
+            document.getElementById(aId).classList.add('active');
+
+            let diaId;
+            if (state.diameter === 1.0) diaId = 'btn-dia-1'; else diaId = `btn-dia-${state.diameter}`;
+            const el = document.getElementById(diaId);
+            if(el) el.classList.add('active');
+
+            const phys = calculatePhysics();
+
+            document.getElementById('disp-wfs').innerText = phys.wfs + " m/min";
+            document.getElementById('disp-amps').innerText = "~" + phys.amps + " A";
+            document.getElementById('disp-volts').innerText = phys.volts.toFixed(1) + " V";
+            document.getElementById('disp-heat').innerText = phys.heat.toFixed(2) + " kJ/mm";
+            document.getElementById('disp-pitch').innerText = phys.pitch.toFixed(2) + " mm";
+            document.getElementById('disp-density').innerText = phys.density.toFixed(2) + " kJ/mm²";
+
+            const bar = document.getElementById('density-bar');
+            const pct = Math.min((phys.density / 1.0) * 100, 100);
+            bar.style.width = pct + "%";
+            const warnText = document.getElementById('warning-text');
+            warnText.style.display = "none";
+            bar.style.backgroundColor = "#00d2ff"; 
+
+            if (phys.density > 0.7) {
+                bar.style.backgroundColor = "#ffffff"; warnText.style.display = "block"; warnText.innerText = "🚨 EXTREME HEAT: BURN-THROUGH";
+            } else if (phys.density > 0.5) {
+                bar.style.backgroundColor = "#ff0000"; warnText.style.display = "block"; warnText.innerText = "⚠️ DANGER: HOT CENTER CRACKING";
+            } else if (phys.density > 0.35) {
+                bar.style.backgroundColor = "#ffcc00"; 
+            }
+        }
+
+        updateWeldGeometry();
+        updateUI();
+        animate();
+
+        window.addEventListener('resize', () => {
+            camera.aspect = window.innerWidth / window.innerHeight;
+            camera.updateProjectionMatrix();
+            renderer.setSize(window.innerWidth, window.innerHeight);
+        });
+    </script>
+</body>
+</html>
